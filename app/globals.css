@@ -562,3 +562,7 @@ a.card.guide{display:block;text-decoration:none;color:inherit;cursor:pointer}
 .adminform button{justify-self:start}
 .admintag{background:#e7f6ec;color:#14743c;font-weight:800;font-size:12px;padding:4px 9px;border-radius:999px}
 @media(max-width:900px){.admincards{grid-template-columns:repeat(2,1fr)}.adminside{width:74px}.adminbrand span,.admindemo{display:none}.adminmain{padding:18px}}
+
+/* Admin is standalone (no public header/footer): fill the screen */
+.adminlogin{min-height:100vh}
+.adminlayout{min-height:100vh}

@@ -5,6 +5,7 @@ import ThemeToggle from "../components/ThemeToggle";
 import CallNow from "../components/CallNow";
 import CallConfirm from "../components/CallConfirm";
 import Nav from "../components/Nav";
+import Chrome from "../components/Chrome";
 
 export const metadata = {
   title: "CallHomeService — Home Services Across the United States",
@@ -16,13 +17,16 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body>
+        <Chrome
+          header={<>
         <div className="topbar"><span>Home services across the <b>United States</b></span><span>Mon–Sun · Talk to a local pro today</span></div>
         <header className="header">
           <Link href="/" className="brand"><img src="/icon-512.png" alt="" /><span className="brandtext">Call<b>Home</b>Service</span></Link>
           <Nav />
           <div className="headerright"><CallNow /><ThemeToggle /></div>
         </header>
-        <main>{children}</main>
+          </>}
+          footer={<>
         <CallConfirm />
         <footer className="footer">
           <div className="footgrid">
@@ -50,6 +54,8 @@ export default function RootLayout({ children }) {
           <p className="disclosure">CallHomeService connects homeowners with independent service providers and may receive compensation for calls. Service availability varies by area.</p>
           <p className="copy">© {new Date().getFullYear()} CallHomeService.com</p>
         </footer>
+          </>}
+        >{children}</Chrome>
       </body>
     </html>
   );
