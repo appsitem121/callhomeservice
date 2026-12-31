@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useLiveServices } from "../lib/useLiveServices";
 import CallNow from "./CallNow";
@@ -32,6 +33,7 @@ export default function Nav() {
         <Link href="/contact">Contact</Link>
       </nav>
       <button className="hamburger" onClick={() => setOpen(true)} aria-label="Open menu">☰</button>
+      {typeof document !== "undefined" && createPortal(<>
       {open && <div className="drawerback" onClick={close} />}
       <aside className={`drawer ${open ? "open" : ""}`} aria-hidden={!open}>
         <div className="drawerhead">
@@ -67,6 +69,7 @@ export default function Nav() {
           <span>Mon–Sun · Talk to a local pro today</span>
         </div>
       </aside>
+      </>, document.body)}
     </>
   );
 }

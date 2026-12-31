@@ -714,3 +714,7 @@ a.card.guide{display:block;text-decoration:none;color:inherit;cursor:pointer}
 .adminpick{border-radius:10px}
 .adminpick:hover{background:#f2f8f9}
 .adminpick:has(input:checked){background:#fdf3e0;outline:1px solid #f3d9a4}
+/* Popups always above page content, evenly dimmed */
+.modalback{z-index:1000}
+.drawerback{z-index:990}
+.drawer{z-index:995}

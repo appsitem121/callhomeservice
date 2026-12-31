@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useLiveServices } from "../lib/useLiveServices";
 
@@ -11,7 +12,7 @@ export default function CallNow() {
   return (
     <>
       <button className="headercall" onClick={() => setOpen(true)}>Call Now</button>
-      {open && (
+      {open && createPortal(
         <div className="modalback" onClick={close}>
           <div className="modal callmodal listmodal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Choose your service">
             <button className="modalx" onClick={close} aria-label="Close">✕</button>
@@ -53,8 +54,7 @@ export default function CallNow() {
               </>
             )}
           </div>
-        </div>
-      )}
+        </div>, document.body)}
     </>
   );
 }
