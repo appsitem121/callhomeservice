@@ -29,6 +29,14 @@ export default function Admin() {
   const [meta, setMeta] = useState({});
   const [svcQ, setSvcQ] = useState("");
   const [svcStatus, setSvcStatus] = useState("all");
+  const [chosenImage, setChosenImage] = useState(null);
+  const [seo, setSeo] = useState({ title: "", desc: "", name: "", slug: "", short: "" });
+  const openServiceForm = (svc) => {
+    setEditing(svc); setChosenImage(null);
+    setSeo({ title: meta[svc?.slug]?.seoTitle || "", desc: meta[svc?.slug]?.seoDesc || "",
+      name: svc?.name || "", slug: svc?.slug || "", short: meta[svc?.slug]?.short || "" });
+    setShowForm(true); setShowImport(false);
+  };
   const imgFor = (x) => meta[x.slug]?.image || (x.slug === "appliance" ? "/appliance.webp" : "/services/" + x.slug + ".webp");
   useEffect(() => {
     if (!loggedIn || !supabase) return;
@@ -164,7 +172,7 @@ export default function Admin() {
               <span className="warn">{services.filter((x) => !x.phone || !x.numberOn).length} WITHOUT A LIVE NUMBER</span></p></div>
             <div className="adminrange">
               <button onClick={() => { setShowImport(!showImport); setShowForm(false); }}>Import CSV</button>
-              <button className="on" onClick={() => { setEditing(null); setShowForm(true); setShowImport(false); }}>+ New service</button>
+              <button className="on" onClick={() => openServiceForm(null)}>+ New service</button>
             </div></div>
           {showImport && <div className="adminpanel" style={{marginBottom:16}}><div className="adminform">
             <label>Import services — one per line: Name, slug, phone
@@ -197,7 +205,7 @@ export default function Admin() {
                 <td><span className="admintag" style={s.visible ? {} : {background:"#f3e8d2",color:"#8a5a00"}}>{s.visible ? "PUBLISHED" : "DRAFT"}</span></td>
                 <td style={{whiteSpace:"nowrap",textAlign:"right"}}>
                   <button className="adminmini" title={s.visible ? "Unpublish" : "Publish"} onClick={() => toggle(s.slug, "visible")}>{s.visible ? "Unpublish" : "Publish"}</button>{" "}
-                  <button className="adminmini" title="Edit" onClick={() => { setEditing(s); setShowForm(true); setShowImport(false); }}>✎ Edit</button>{" "}
+                  <button className="adminmini" title="Edit" onClick={() => openServiceForm(s)}>✎ Edit</button>{" "}
                   <button className="adminmini danger" title="Delete" onClick={async () => {
                     if (!confirm("Delete " + s.name + "? It will be removed from the website.")) return;
                     const { error } = await supabase.from("services").delete().eq("slug", s.slug);
@@ -220,7 +228,7 @@ export default function Admin() {
                   sort_order: editing ? services.findIndex((x) => x.slug === editing.slug) + 1 : services.length + 1 };
                 const { error } = await supabase.from("services").upsert(row, { onConflict: "slug" });
                 if (error) { alert(error.message); return; }
-                const m = { image: fd.get("image").trim(), short: fd.get("short").trim(), seoTitle: fd.get("seoTitle").trim(),
+                const m = { image: chosenImage || fd.get("image").trim(), short: fd.get("short").trim(), seoTitle: fd.get("seoTitle").trim(),
                   seoDesc: fd.get("seoDesc").trim(), featured: fd.get("featured") === "on" };
                 await supabase.from("site_settings").upsert({ key: "service_meta_" + slug, value: JSON.stringify(m) });
                 setMeta((x) => ({ ...x, [slug]: m }));
@@ -230,11 +238,31 @@ export default function Admin() {
                 setShowForm(false); setEditing(null);
               }}>
                 <div className="admin2col">
-                  <label>Service name *<input name="name" required defaultValue={editing?.name || ""} placeholder="Pest Control" /></label>
-                  <label>Slug *<input name="slug" defaultValue={editing?.slug || ""} placeholder="pest-control" /></label>
+                  <label>Service name *<input name="name" required value={seo.name} onChange={(e) => setSeo({ ...seo, name: e.target.value })} placeholder="Pest Control" /></label>
+                  <label>Slug *<input name="slug" value={seo.slug} onChange={(e) => setSeo({ ...seo, slug: e.target.value })} placeholder="pest-control" /></label>
                 </div>
-                <label>Service image<input name="image" defaultValue={meta[editing?.slug]?.image || (editing ? imgFor(editing) : "")} placeholder="/services/pest-control.webp" /></label>
-                {editing && <img className="adminpreview" src={imgFor(editing)} alt="" onError={(e) => { e.currentTarget.src = "/icon-512.png"; }} />}
+                <label>Service image
+                  <span className="adminimgrow">
+                    <input name="image" defaultValue={meta[editing?.slug]?.image?.startsWith("data:") ? "" : (meta[editing?.slug]?.image || (editing ? imgFor(editing) : ""))} placeholder="/services/pest-control.webp" />
+                    <label className="adminmini adminchoose">▣ Choose
+                      <input type="file" accept="image/*" hidden onChange={(e) => {
+                        const file = e.target.files?.[0]; if (!file) return;
+                        const img = new Image();
+                        img.onload = () => {
+                          const scale = Math.min(1, 1200 / img.width);
+                          const c = document.createElement("canvas");
+                          c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+                          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+                          setChosenImage(c.toDataURL("image/jpeg", 0.82));
+                          URL.revokeObjectURL(img.src);
+                        };
+                        img.src = URL.createObjectURL(file);
+                      }} />
+                    </label>
+                  </span>
+                  <small className="admingrey">Choose an image from your device, or paste an image path/URL. Shown on the service card, page header and link previews.</small>
+                </label>
+                {(chosenImage || editing) && <img className="adminpreview" src={chosenImage || imgFor(editing)} alt="" onError={(e) => { e.currentTarget.src = "/icon-512.png"; }} />}
                 <div className="admin2col">
                   <label>Status<select name="status" defaultValue={editing && !editing.visible ? "draft" : "published"}>
                     <option value="published">Published</option><option value="draft">Draft / Unpublished</option></select></label>
@@ -243,9 +271,23 @@ export default function Admin() {
                 <label>Call number<input name="phone" defaultValue={editing?.phone || ""} placeholder="888-000-0000" /></label>
                 <label className="admincheck"><span><b>Featured on the homepage</b><small>Featured services appear in the homepage popular services card.</small></span>
                   <input type="checkbox" name="featured" className="adminswitch" defaultChecked={!!meta[editing?.slug]?.featured} /></label>
-                <label>Short description<textarea name="short" rows={2} defaultValue={meta[editing?.slug]?.short || ""} placeholder="One or two lines about this service…" /></label>
-                <label>SEO title<input name="seoTitle" defaultValue={meta[editing?.slug]?.seoTitle || ""} placeholder="Pest Control Near You | CallHomeService" /></label>
-                <label>SEO description<textarea name="seoDesc" rows={2} defaultValue={meta[editing?.slug]?.seoDesc || ""} placeholder="Google search description…" /></label>
+                <label>Short description<textarea name="short" rows={2} value={seo.short} onChange={(e) => setSeo({ ...seo, short: e.target.value })} placeholder="One or two lines about this service…" /></label>
+                <div className="adminseo">
+                  <p className="admingroup" style={{margin:"0 0 10px"}}>Search engine (SEO)</p>
+                  <label>SEO title<input name="seoTitle" value={seo.title} maxLength={70}
+                    onChange={(e) => setSeo({ ...seo, title: e.target.value })} placeholder="Pest Control Near You | CallHomeService" /></label>
+                  <small className="admincount">{seo.title.length}/60</small>
+                  <label>SEO description<textarea name="seoDesc" rows={3} value={seo.desc} maxLength={180}
+                    onChange={(e) => setSeo({ ...seo, desc: e.target.value })} placeholder="Google search description…" /></label>
+                  <small className="admincount">{seo.desc.length}/160</small>
+                  <div className="adminsearchpreview">
+                    <small>SEARCH PREVIEW</small>
+                    <b>{seo.title || seo.name || "Service name"}</b>
+                    <span>callhomeservice.com/{seo.slug || "service-slug"}</span>
+                    <p>{seo.desc || seo.short || "Short description will appear here."}</p>
+                  </div>
+                  <small className="admingrey">Empty fields fall back to the service name and short description. The service image is used for link previews.</small>
+                </div>
                 <div className="adminmodalfoot">
                   <button type="button" className="adminmini" onClick={() => setShowForm(false)}>Cancel</button>
                   <button className="btn amber" type="submit">Save changes</button>
