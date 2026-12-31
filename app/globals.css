@@ -645,3 +645,6 @@ a.card.guide{display:block;text-decoration:none;color:inherit;cursor:pointer}
 .adminowner{font-size:13px}
 .adminowner img{width:30px;height:30px}
 @media(max-width:900px){.adminmain{padding:16px}}
+.adminmini{background:#fff;border:1px solid #dfe7ea;border-radius:999px;padding:6px 13px;font:inherit;font-size:12.5px;font-weight:700;color:#0b5563;cursor:pointer}
+.adminmini:hover{background:#eef6f7}
+.adminnum{border:1px solid #dfe7ea;border-radius:9px;padding:8px 11px;font:inherit;font-size:13.5px;width:150px}

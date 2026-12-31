@@ -23,6 +23,18 @@ export default function Admin() {
   };
   const [tab, setTab] = useState("dash");
   const [range, setRange] = useState(7);
+  const [showForm, setShowForm] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [meta, setMeta] = useState({});
+  useEffect(() => {
+    if (!loggedIn || !supabase) return;
+    supabase.from("site_settings").select("key,value").like("key", "service_meta_%").then(({ data }) => {
+      if (!data) return;
+      const m = {}; data.forEach((r) => { try { m[r.key.replace("service_meta_","")] = JSON.parse(r.value); } catch {} });
+      setMeta(m);
+    });
+  }, [loggedIn]);
   const [clicks, setClicks] = useState([]);
   useEffect(() => {
     if (!loggedIn || !supabase) return;
@@ -52,11 +64,11 @@ export default function Admin() {
 
   const groups = [
     ["Overview", [["dash", "▦ Dashboard"]]],
-    ["Directory", [["cats", "☰ Services & Numbers"], ["zips", "◎ ZIP Coverage"]]],
+    ["Directory", [["services", "☰ Services"], ["numbers", "✆ Tracking Numbers"], ["zips", "◎ ZIP Coverage"]]],
     ["Content", [["blog", "✎ Blog / Guides"], ["pages", "▤ Pages & SEO"]]],
     ["Configuration", [["settings", "⚙ Website Settings"]]],
   ];
-  const titles = { dash: "Dashboard", cats: "Services & Numbers", zips: "ZIP Coverage", blog: "Blog / Guides", pages: "Pages & SEO", settings: "Website Settings" };
+  const titles = { dash: "Dashboard", services: "Services", numbers: "Tracking Numbers", zips: "ZIP Coverage", blog: "Blog / Guides", pages: "Pages & SEO", settings: "Website Settings" };
   const since = Date.now() - range * 864e5;
   const rangeClicks = clicks.filter((c) => new Date(c.created_at).getTime() >= since);
   const clicksFor = (slug) => rangeClicks.filter((c) => c.service_slug === slug).length;
@@ -142,12 +154,76 @@ export default function Admin() {
             </div>
           </div>
         </>}
-        {tab === "cats" && <>
-          <h1>Categories & Numbers</h1><p className="adminsub">Turn a category or number on/off — saved to Supabase in the next step.</p>
+        {tab === "services" && <>
+          <div className="adminhead"><div><h1>Services</h1><p className="adminsub">Add, import, publish or draft the services shown on your website.</p></div>
+            <div className="adminrange">
+              <button onClick={() => { setShowImport(!showImport); setShowForm(false); }}>Import</button>
+              <button className="on" onClick={() => { setEditing(null); setShowForm(!showForm); setShowImport(false); }}>+ Add service</button>
+            </div></div>
+          {showImport && <div className="adminpanel" style={{marginBottom:16}}><div className="adminform">
+            <label>Import services — one per line: Name, slug, phone
+              <textarea id="svcimport" rows={5} placeholder={"Pest Control, pest-control, 888-000-0000\nHandyman, handyman, 888-000-0001"} /></label>
+            <button className="btn amber" type="button" onClick={async () => {
+              const rows = document.getElementById("svcimport").value.split("\n").map((l) => l.split(",").map((x) => x.trim())).filter((r) => r[0] && r[1]);
+              if (!rows.length) { alert("No valid rows found"); return; }
+              const payload = rows.map(([name, slug, phone], i) => ({ name, slug, phone: phone || "", visible: false, number_on: true, sort_order: services.length + i + 1 }));
+              const { error } = await supabase.from("services").upsert(payload, { onConflict: "slug" });
+              if (error) { alert(error.message); return; }
+              setServices((xs) => [...xs, ...payload.filter((r) => !xs.some((x) => x.slug === r.slug)).map((r) => ({ slug: r.slug, name: r.name, phone: r.phone, icon: "⌂", visible: false, numberOn: true }))]);
+              alert(payload.length + " services imported as drafts");
+            }}>Import as drafts</button>
+          </div></div>}
+          {showForm && <div className="adminpanel" style={{marginBottom:16}}>
+            <form className="adminform" key={editing?.slug || "new"} onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.target);
+              const name = fd.get("name").trim();
+              const slug = (fd.get("slug").trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
+              const published = fd.get("status") === "published";
+              const row = { slug, name, phone: fd.get("phone").trim(), visible: published, number_on: true, sort_order: editing ? services.findIndex((x) => x.slug === editing.slug) + 1 : services.length + 1 };
+              const { error } = await supabase.from("services").upsert(row, { onConflict: "slug" });
+              if (error) { alert(error.message); return; }
+              const m = { image: fd.get("image").trim(), short: fd.get("short").trim(), seoTitle: fd.get("seoTitle").trim(), seoDesc: fd.get("seoDesc").trim() };
+              await supabase.from("site_settings").upsert({ key: "service_meta_" + slug, value: JSON.stringify(m) });
+              setMeta((x) => ({ ...x, [slug]: m }));
+              setServices((xs) => xs.some((x) => x.slug === slug)
+                ? xs.map((x) => x.slug === slug ? { ...x, name, phone: row.phone, visible: published } : x)
+                : [...xs, { slug, name, phone: row.phone, icon: "⌂", visible: published, numberOn: true }]);
+              setShowForm(false); setEditing(null);
+              alert((published ? "Published: " : "Saved as draft: ") + name);
+            }}>
+              <label>Service name<input name="name" required defaultValue={editing?.name || ""} placeholder="Pest Control" /></label>
+              <label>Slug<input name="slug" defaultValue={editing?.slug || ""} placeholder="pest-control (leave empty to auto-create)" /></label>
+              <label>Call number<input name="phone" defaultValue={editing?.phone || ""} placeholder="888-000-0000" /></label>
+              <label>Service image URL<input name="image" defaultValue={meta[editing?.slug]?.image || ""} placeholder="https://…/pest-control.webp" /></label>
+              <label>Status<select name="status" defaultValue={editing && !editing.visible ? "draft" : "published"}>
+                <option value="published">Published</option><option value="draft">Draft / Unpublished</option></select></label>
+              <label>Short description<textarea name="short" rows={2} defaultValue={meta[editing?.slug]?.short || ""} placeholder="One or two lines about this service…" /></label>
+              <label>SEO title<input name="seoTitle" defaultValue={meta[editing?.slug]?.seoTitle || ""} placeholder="Pest Control Near You | CallHomeService" /></label>
+              <label>SEO description<textarea name="seoDesc" rows={2} defaultValue={meta[editing?.slug]?.seoDesc || ""} placeholder="Google search description…" /></label>
+              <button className="btn amber" type="submit">{editing ? "Save service" : "Add service"}</button>
+            </form></div>}
           <div className="adminpanel"><table className="admintable"><thead>
-            <tr><th>Category</th><th>Call number</th><th>Visible</th><th>Number on</th></tr></thead><tbody>
-            {services.map((s) => <tr key={s.slug}><td><b>{s.icon} {s.name}</b></td><td>{s.phone}</td>
-              <td><input type="checkbox" className="adminswitch" checked={s.visible} onChange={() => toggle(s.slug, "visible")} /></td>
+            <tr><th>Service</th><th>Slug</th><th>Status</th><th>Call number</th><th></th></tr></thead><tbody>
+            {services.map((s) => <tr key={s.slug}><td><b>{s.icon} {s.name}</b></td><td>/{s.slug}</td>
+              <td><span className="admintag" style={s.visible ? {} : {background:"#f3e8d2",color:"#8a5a00"}}>{s.visible ? "Published" : "Draft"}</span></td>
+              <td>{s.phone}</td>
+              <td style={{whiteSpace:"nowrap"}}>
+                <button className="adminmini" onClick={() => { setEditing(s); setShowForm(true); setShowImport(false); }}>Edit</button>{" "}
+                <button className="adminmini" onClick={() => toggle(s.slug, "visible")}>{s.visible ? "Unpublish" : "Publish"}</button>
+              </td></tr>)}
+          </tbody></table></div>
+        </>}
+        {tab === "numbers" && <>
+          <h1>Tracking Numbers</h1><p className="adminsub">The call line behind each service — edit a number or switch a line off.</p>
+          <div className="adminpanel"><table className="admintable"><thead>
+            <tr><th>Service</th><th>Call number</th><th>Clicks · {range}d</th><th>Number on</th></tr></thead><tbody>
+            {services.map((s) => <tr key={s.slug}><td><b>{s.icon} {s.name}</b></td>
+              <td><input className="adminnum" defaultValue={s.phone} key={s.phone} aria-label={s.name + " number"}
+                onBlur={async (e) => { const phone = e.target.value.trim(); if (!phone || phone === s.phone) return;
+                  const { error } = await supabase.from("services").update({ phone }).eq("slug", s.slug);
+                  if (error) alert(error.message); else setServices((xs) => xs.map((x) => x.slug === s.slug ? { ...x, phone } : x)); }} /></td>
+              <td>{clicksFor(s.slug)}</td>
               <td><input type="checkbox" className="adminswitch" checked={s.numberOn} onChange={() => toggle(s.slug, "numberOn")} /></td></tr>)}
           </tbody></table></div>
         </>}
