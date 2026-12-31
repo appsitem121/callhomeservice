@@ -38,6 +38,30 @@ export default function Admin() {
   const [numSvc, setNumSvc] = useState("all");
   const [numStatus, setNumStatus] = useState("all");
   const poolServices = (n) => n.services || (n.service ? [n.service] : []);
+  const [settings, setSettings] = useState({});
+  const [dbGuides, setDbGuides] = useState([]);
+  const [zipCount, setZipCount] = useState(null);
+  const [showGuideForm, setShowGuideForm] = useState(false);
+  const [editingGuide, setEditingGuide] = useState(null);
+  const [guideImage, setGuideImage] = useState(null);
+  const [pageKey, setPageKey] = useState("home");
+  const saveSetting = async (key, value) => {
+    setSettings((x) => ({ ...x, [key]: value }));
+    const { error } = await supabase.from("site_settings").upsert({ key, value: JSON.stringify(value) });
+    alert(error ? error.message : "Saved");
+  };
+  const pickImage = (file, setter) => {
+    if (!file) return;
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 1200 / img.width);
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      setter(c.toDataURL("image/jpeg", 0.82)); URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(file);
+  };
   const savePool = async (next) => {
     setPool(next);
     await supabase.from("site_settings").upsert({ key: "tracking_numbers", value: JSON.stringify(next) });
@@ -51,13 +75,22 @@ export default function Admin() {
   const imgFor = (x) => meta[x.slug]?.image || (x.slug === "appliance" ? "/appliance.webp" : "/services/" + x.slug + ".webp");
   useEffect(() => {
     if (!loggedIn || !supabase) return;
-    supabase.from("site_settings").select("key,value").or("key.like.service_meta_%,key.eq.tracking_numbers").then(({ data }) => {
+    supabase.from("site_settings").select("key,value").then(({ data }) => {
       if (!data) return;
       const m = {}; data.forEach((r) => { try { m[r.key.replace("service_meta_","")] = JSON.parse(r.value); } catch {} });
       setMeta(m);
       const tn = (data || []).find((r) => r.key === "tracking_numbers");
       if (tn) { try { setPool(JSON.parse(tn.value)); } catch {} }
+      const st = {}; data.forEach((r) => { try { st[r.key] = JSON.parse(r.value); } catch { st[r.key] = r.value; } });
+      setSettings(st);
     });
+  }, [loggedIn]);
+  useEffect(() => {
+    if (!loggedIn || !supabase) return;
+    supabase.from("guides").select("*").order("created_at", { ascending: false })
+      .then(({ data }) => { if (data) setDbGuides(data); });
+    supabase.from("zip_coverage").select("zip", { count: "exact", head: true })
+      .then(({ count }) => setZipCount(count ?? 0));
   }, [loggedIn]);
   const [clicks, setClicks] = useState([]);
   useEffect(() => {
@@ -418,53 +451,172 @@ export default function Admin() {
           </>;
         })()}
         {tab === "zips" && <>
-          <h1>ZIP Coverage</h1><p className="adminsub">Upload your ZIP code list once — the site checks coverage from it.</p>
-          <div className="adminpanel"><div className="adminform">
-            <label>Upload ZIP list (CSV / TXT)<input type="file" /></label>
-            <label>Or paste ZIP codes<textarea id="zippaste" rows={4} placeholder="10001, 10002, 90210…" /></label>
-            <button className="btn amber" type="button" onClick={async () => {
-              const raw = document.getElementById("zippaste").value;
-              const zips = [...new Set(raw.match(/\b\d{5}\b/g) || [])];
-              if (!zips.length) { alert("No valid 5-digit ZIP codes found"); return; }
-              const { error } = await supabase.from("zip_coverage").upsert(zips.map((zip) => ({ zip })));
-              alert(error ? error.message : zips.length + " ZIP codes saved");
-            }}>Save coverage</button>
-          </div></div>
+          <h1>ZIP Coverage</h1><p className="adminsub">Upload your ZIP code list once — the site checks coverage from it. Visitors outside coverage see a clear “not available in your area” message.</p>
+          <p className="adminpills"><span className="ok">{zipCount === null ? "…" : zipCount.toLocaleString()} ZIP CODES SAVED</span>
+            <span>{zipCount ? "COVERAGE LIST ACTIVE" : "NO LIST YET — PLACEHOLDER IN USE"}</span></p>
+          <div className="admingrid">
+            <div className="adminpanel"><h3>Add ZIP codes</h3><div className="adminform" style={{marginTop:14}}>
+              <label>Upload ZIP list (CSV / TXT)
+                <input type="file" accept=".csv,.txt" onChange={async (e) => {
+                  const file = e.target.files?.[0]; if (!file) return;
+                  const raw = await file.text();
+                  const zips = [...new Set(raw.match(/\b\d{5}\b/g) || [])];
+                  if (!zips.length) { alert("No valid 5-digit ZIP codes in that file"); return; }
+                  for (let i = 0; i < zips.length; i += 500)
+                    await supabase.from("zip_coverage").upsert(zips.slice(i, i + 500).map((zip) => ({ zip })));
+                  setZipCount((c) => (c || 0) + zips.length);
+                  alert(zips.length.toLocaleString() + " ZIP codes saved from file");
+                }} /></label>
+              <label>Or paste ZIP codes<textarea id="zippaste" rows={5} placeholder="10001, 10002, 90210…" /></label>
+              <button className="btn amber" type="button" onClick={async () => {
+                const raw = document.getElementById("zippaste").value;
+                const zips = [...new Set(raw.match(/\b\d{5}\b/g) || [])];
+                if (!zips.length) { alert("No valid 5-digit ZIP codes found"); return; }
+                for (let i = 0; i < zips.length; i += 500)
+                  await supabase.from("zip_coverage").upsert(zips.slice(i, i + 500).map((zip) => ({ zip })));
+                setZipCount((c) => (c || 0) + zips.length);
+                alert(zips.length.toLocaleString() + " ZIP codes saved");
+              }}>Save coverage</button>
+            </div></div>
+            <div className="adminpanel"><h3>Test a ZIP code</h3><div className="adminform" style={{marginTop:14}}>
+              <label>ZIP code<input id="ziptest" placeholder="90210" maxLength={5} /></label>
+              <button className="btn amber" type="button" onClick={async () => {
+                const zip = document.getElementById("ziptest").value.trim();
+                if (!/^\d{5}$/.test(zip)) { alert("Enter a 5-digit ZIP code"); return; }
+                const { data } = await supabase.from("zip_coverage").select("zip").eq("zip", zip).maybeSingle();
+                alert(data ? zip + " is covered ✓" : zip + " is not in your coverage list");
+              }}>Check coverage</button>
+              <label>Remove one ZIP code<input id="zipremove" placeholder="90210" maxLength={5} /></label>
+              <button className="adminmini danger" type="button" onClick={async () => {
+                const zip = document.getElementById("zipremove").value.trim();
+                const { error } = await supabase.from("zip_coverage").delete().eq("zip", zip);
+                if (!error) setZipCount((c) => Math.max(0, (c || 1) - 1));
+                alert(error ? error.message : zip + " removed");
+              }}>Remove ZIP</button>
+            </div></div>
+          </div>
         </>}
         {tab === "blog" && <>
-          <h1>Blog / Guides</h1><p className="adminsub">Write guides with images — they appear on the site and help Google ranking.</p>
-          <div className="adminpanel"><table className="admintable"><tbody>
-            {guides.map((g) => <tr key={g.slug}><td><b>{g.title}</b></td><td>{g.tag}</td><td><span className="admintag">Published</span></td></tr>)}
-          </tbody></table><div className="adminform" style={{marginTop:18}}>
-            <label>New guide title<input id="guidetitle" placeholder="How much does a plumber cost?" /></label>
-            <label>Category slug<input id="guideservice" placeholder="plumbing" /></label>
-            <label>Body<textarea id="guidebody" rows={5} placeholder="Write the guide…" /></label>
-            <button className="btn amber" type="button" onClick={async () => {
-              const title = document.getElementById("guidetitle").value.trim();
-              if (!title) { alert("Title required"); return; }
-              const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-              const { error } = await supabase.from("guides").insert({ slug, title, service_slug: document.getElementById("guideservice").value.trim(), body: document.getElementById("guidebody").value, published: true });
-              alert(error ? error.message : "Guide published: " + slug);
-            }}>Publish guide</button></div></div>
+          <div className="adminhead"><div><h1>Blog / Guides</h1>
+            <p className="adminsub">Write guides with images — they help Google ranking and send readers to the call lines.</p>
+            <p className="adminpills"><span>{guides.length + dbGuides.length} GUIDES</span>
+              <span className="ok">{guides.length + dbGuides.filter((g) => g.published).length} PUBLISHED</span>
+              <span className="warn">{dbGuides.filter((g) => !g.published).length} DRAFTS</span></p></div>
+            <div className="adminrange"><button className="on" onClick={() => { setEditingGuide(null); setGuideImage(null); setShowGuideForm(true); }}>+ New guide</button></div></div>
+          <div className="adminpanel"><table className="admintable"><thead>
+            <tr><th>Guide</th><th>Service</th><th>Status</th><th></th></tr></thead><tbody>
+            {guides.map((g) => <tr key={g.slug}><td><b>{g.title}</b><br /><small className="admingrey">/guides/{g.slug}</small></td>
+              <td>{g.tag}</td><td><span className="admintag">PUBLISHED</span></td><td></td></tr>)}
+            {dbGuides.map((g) => <tr key={g.slug}><td><b>{g.title}</b><br /><small className="admingrey">/guides/{g.slug}</small></td>
+              <td>{g.service_slug || "—"}</td>
+              <td><span className="admintag" style={g.published ? {} : {background:"#f7ecd4",color:"#8a5a00"}}>{g.published ? "PUBLISHED" : "DRAFT"}</span></td>
+              <td style={{whiteSpace:"nowrap",textAlign:"right"}}>
+                <button className="adminmini" onClick={async () => {
+                  await supabase.from("guides").update({ published: !g.published }).eq("slug", g.slug);
+                  setDbGuides((xs) => xs.map((x) => x.slug === g.slug ? { ...x, published: !x.published } : x));
+                }}>{g.published ? "Unpublish" : "Publish"}</button>{" "}
+                <button className="adminmini" onClick={() => { setEditingGuide(g); setGuideImage(null); setShowGuideForm(true); }}>✎ Edit</button>{" "}
+                <button className="adminmini danger" onClick={async () => {
+                  if (!confirm("Delete guide “" + g.title + "”?")) return;
+                  await supabase.from("guides").delete().eq("slug", g.slug);
+                  setDbGuides((xs) => xs.filter((x) => x.slug !== g.slug));
+                }}>🗑</button>
+              </td></tr>)}
+          </tbody></table></div>
+          {showGuideForm && <div className="adminmodalback" onClick={() => setShowGuideForm(false)}>
+            <div className="adminmodal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+              <div className="adminmodalhead"><div><b>{editingGuide ? "Edit guide" : "New guide"}</b>
+                <small>Published guides appear on the website and in Google.</small></div>
+                <button className="adminmini" onClick={() => setShowGuideForm(false)}>✕</button></div>
+              <form className="adminform" key={editingGuide?.slug || "new"} onSubmit={async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const title = fd.get("title").trim();
+                const slug = editingGuide?.slug || title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+                const row = { slug, title, service_slug: fd.get("service"), body: fd.get("body"),
+                  published: fd.get("status") === "published" };
+                const { error } = await supabase.from("guides").upsert(row, { onConflict: "slug" });
+                if (error) { alert(error.message); return; }
+                if (guideImage) await supabase.from("site_settings").upsert({ key: "guide_image_" + slug, value: JSON.stringify(guideImage) });
+                setDbGuides((xs) => xs.some((x) => x.slug === slug) ? xs.map((x) => x.slug === slug ? { ...x, ...row } : x) : [row, ...xs]);
+                setShowGuideForm(false); setEditingGuide(null);
+              }}>
+                <label>Guide title *<input name="title" required defaultValue={editingGuide?.title || ""} placeholder="How much does a plumber cost in 2027?" /></label>
+                <div className="admin2col">
+                  <label>Related service<select name="service" defaultValue={editingGuide?.service_slug || services[0]?.slug}>
+                    {services.map((x) => <option key={x.slug} value={x.slug}>{x.name}</option>)}</select></label>
+                  <label>Status<select name="status" defaultValue={editingGuide && !editingGuide.published ? "draft" : "published"}>
+                    <option value="published">Published</option><option value="draft">Draft</option></select></label>
+                </div>
+                <label>Guide image
+                  <span className="adminimgrow"><span className="admingrey">{guideImage ? "Image chosen ✓" : "Choose an image from your device"}</span>
+                    <label className="adminmini adminchoose">▣ Choose
+                      <input type="file" accept="image/*" hidden onChange={(e) => pickImage(e.target.files?.[0], setGuideImage)} /></label></span>
+                </label>
+                {guideImage && <img className="adminpreview" src={guideImage} alt="" />}
+                <label>Body<textarea name="body" rows={9} defaultValue={editingGuide?.body || ""} placeholder="Write the guide… Use short paragraphs and clear headings." /></label>
+                <div className="adminmodalfoot">
+                  <button type="button" className="adminmini" onClick={() => setShowGuideForm(false)}>Cancel</button>
+                  <button className="btn amber" type="submit">Save guide</button>
+                </div>
+              </form>
+            </div></div>}
         </>}
-        {tab === "pages" && <>
-          <h1>Pages & SEO</h1><p className="adminsub">Edit page text and Google title/description without touching code.</p>
-          <div className="adminpanel"><div className="adminform">
-            <label>Page<select><option>Home</option><option>About Us</option><option>Contact</option></select></label>
-            <label>SEO title<input defaultValue="CallHomeService — US Home Services, One Call Away" /></label>
-            <label>SEO description<textarea rows={3} defaultValue="Check your ZIP code and call a local pro across the USA." /></label>
-            <button className="btn amber" type="button">Publish changes</button>
-          </div></div>
-        </>}
-        {tab === "settings" && <>
-          <h1>Settings</h1><p className="adminsub">Site-wide settings, analytics and tracking IDs.</p>
-          <div className="adminpanel"><div className="adminform">
-            <label>Contact email<input defaultValue="support@callhomeservice.com" /></label>
-            <label>Google Analytics ID<input placeholder="G-XXXXXXXXXX" /></label>
-            <label>Meta Pixel ID<input placeholder="1234567890" /></label>
-            <button className="btn amber" type="button">Save settings</button>
-          </div></div>
-        </>}
+        {tab === "pages" && (() => {
+          const saved = settings["page_" + pageKey] || {};
+          const paths = { home: "", about: "about", contact: "contact", services: "services" };
+          return <>
+          <h1>Pages & SEO</h1><p className="adminsub">Edit page heading, intro text and the Google title/description — no code needed.</p>
+          <div className="adminpanel"><form className="adminform" key={pageKey + JSON.stringify(saved)} onSubmit={(e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            saveSetting("page_" + pageKey, { heading: fd.get("heading").trim(), intro: fd.get("intro").trim(),
+              seoTitle: fd.get("seoTitle").trim(), seoDesc: fd.get("seoDesc").trim() });
+          }}>
+            <label>Page<select value={pageKey} onChange={(e) => setPageKey(e.target.value)}>
+              <option value="home">Home</option><option value="about">About Us</option>
+              <option value="contact">Contact</option><option value="services">Services directory</option></select></label>
+            <label>Page heading<input name="heading" defaultValue={saved.heading || ""} placeholder="The right pro for your home, one call away" /></label>
+            <label>Intro text<textarea name="intro" rows={3} defaultValue={saved.intro || ""} /></label>
+            <div className="adminseo">
+              <p className="admingroup" style={{margin:"0 0 4px"}}>Search engine (SEO)</p>
+              <label>SEO title<input name="seoTitle" maxLength={70} defaultValue={saved.seoTitle || ""} placeholder="CallHomeService — Home Services Across the United States" /></label>
+              <label>SEO description<textarea name="seoDesc" rows={3} maxLength={180} defaultValue={saved.seoDesc || ""} placeholder="Check your ZIP code and call a local pro across the USA." /></label>
+              <div className="adminsearchpreview"><small>SEARCH PREVIEW</small>
+                <b>{saved.seoTitle || "CallHomeService — Home Services Across the United States"}</b>
+                <span>callhomeservice.com/{paths[pageKey]}</span>
+                <p>{saved.seoDesc || "Check your ZIP code and call a local pro across the USA."}</p></div>
+            </div>
+            <button className="btn amber" type="submit">Publish changes</button>
+          </form></div>
+          </>;
+        })()}
+        {tab === "settings" && (() => {
+          const saved = settings.website_settings || {};
+          return <>
+          <h1>Website Settings</h1><p className="adminsub">Site-wide settings, analytics and tracking IDs.</p>
+          <div className="adminpanel"><form className="adminform" key={JSON.stringify(saved)} onSubmit={(e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            saveSetting("website_settings", { siteName: fd.get("siteName").trim(), email: fd.get("email").trim(),
+              ga: fd.get("ga").trim(), pixel: fd.get("pixel").trim(), disclosure: fd.get("disclosure").trim(),
+              hours: fd.get("hours").trim() });
+          }}>
+            <div className="admin2col">
+              <label>Site name<input name="siteName" defaultValue={saved.siteName || "CallHomeService"} /></label>
+              <label>Contact email<input name="email" defaultValue={saved.email || "support@callhomeservice.com"} /></label>
+            </div>
+            <div className="admin2col">
+              <label>Google Analytics ID<input name="ga" defaultValue={saved.ga || ""} placeholder="G-XXXXXXXXXX" /></label>
+              <label>Meta Pixel ID<input name="pixel" defaultValue={saved.pixel || ""} placeholder="1234567890" /></label>
+            </div>
+            <label>Service hours<input name="hours" defaultValue={saved.hours || ""} placeholder="7 days a week" /></label>
+            <label>Footer disclosure<textarea name="disclosure" rows={2}
+              defaultValue={saved.disclosure || "CallHomeService connects homeowners with independent service providers and may receive compensation for calls. Service availability varies by area."} /></label>
+            <button className="btn amber" type="submit">Save settings</button>
+          </form></div>
+          </>;
+        })()}
       </main>
     </div>
   );
