@@ -608,3 +608,40 @@ a.card.guide{display:block;text-decoration:none;color:inherit;cursor:pointer}
 .adminsnap span{flex:1;font-weight:700}
 .adminsnap b{font-size:22px}
 .adminsnap small{color:#5b6b72}
+
+/* Admin compact scale — smaller, refined type like a professional console (admin only) */
+.adminlayout{font-size:14px}
+.adminmain{padding:22px 26px}
+.adminmain h1{font-size:24px;letter-spacing:-.01em}
+.adminmain h3{font-size:15px;margin:0 0 4px}
+.adminsub{font-size:13px;margin-bottom:16px}
+.adminside{padding:18px 14px}
+.adminbrand{font-size:15px}
+.adminbrand img{width:32px;height:32px}
+.adminside nav button,.adminlogout,.adminview{font-size:13.5px;padding:8px 11px}
+.admingroup{font-size:10.5px;margin:16px 11px 5px}
+.admintop{padding:10px 16px;margin-bottom:18px;border-radius:13px}
+.admintop b{font-size:15px}
+.admincards{gap:14px;margin-bottom:16px}
+.admincard{padding:16px;border-radius:14px}
+.admincard small{font-size:11px}
+.admincard b{font-size:24px;margin-top:4px}
+.admincard span{font-size:12.5px}
+.adminpanel{padding:18px;border-radius:14px}
+.admingrid{gap:16px;margin-bottom:16px}
+.adminbar{font-size:13px;margin:11px 0}
+.adminbar i{height:6px}
+.adminsnap{padding:10px 0}
+.adminsnap b{font-size:18px}
+.adminhealth b{font-size:20px}
+.adminhealth div{padding:13px}
+.admintable th,.admintable td{padding:9px 10px;font-size:13.5px}
+.adminform{gap:12px}
+.adminform label{font-size:13.5px}
+.adminform input,.adminform select,.adminform textarea{padding:9px 12px;font-size:14px;border-radius:9px}
+.adminlogin .btn.amber,.adminmain .btn.amber{padding:10px 22px;font-size:14px}
+.adminrange button{padding:6px 12px;font-size:13px}
+.adminlive{font-size:11px;padding:5px 10px}
+.adminowner{font-size:13px}
+.adminowner img{width:30px;height:30px}
+@media(max-width:900px){.adminmain{padding:16px}}
