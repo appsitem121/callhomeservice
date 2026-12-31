@@ -395,8 +395,17 @@ export default function Admin() {
                       await supabase.from("services").update({ phone: r.phone, number_on: true }).eq("slug", slug);
                       setServices((xs) => xs.map((x) => x.slug === slug ? { ...x, phone: r.phone, numberOn: true } : x)); } }
                 }}>⏻</button>{" "}
-                {!r.svc && <><button className="adminmini" title="Edit" onClick={() => { setEditingNum(r); setShowNumForm(true); }}>✎</button>{" "}
-                <button className="adminmini danger" title="Delete" onClick={() => { if (confirm("Delete number " + r.phone + "?")) savePool(pool.filter((x) => x.id !== r.id)); }}>🗑</button></>}
+                <button className="adminmini" title="Edit" onClick={() => { setEditingNum(r.svc
+                  ? { id: null, phone: r.phone, status: r.status, services: r.shown, description: r.desc, network: r.network, campaign: r.campaign }
+                  : r); setShowNumForm(true); }}>✎ Edit</button>{" "}
+                <button className="adminmini danger" title="Delete" onClick={async () => {
+                  if (!confirm("Delete number " + r.phone + "?")) return;
+                  if (r.svc) {
+                    const { error } = await supabase.from("services").update({ phone: "", number_on: false }).eq("slug", r.svc.slug);
+                    if (error) alert(error.message);
+                    else setServices((xs) => xs.map((x) => x.slug === r.svc.slug ? { ...x, phone: "", numberOn: false } : x));
+                  } else savePool(pool.filter((x) => x.id !== r.id));
+                }}>🗑</button>
               </td></tr>)}
           </tbody></table></div>
           {showNumForm && <div className="adminmodalback" onClick={() => setShowNumForm(false)}>
@@ -427,12 +436,12 @@ export default function Admin() {
                     <option value="inactive">Inactive (switched off)</option></select>
                     <small className="admingrey">Only Active numbers appear on the website.</small></label>
                 </div>
-                <div><b style={{fontSize:14}}>Show on these service pages</b>
+                <div><b style={{fontSize:14}}>Which service pages use this line?</b>
                   <small className="admingrey" style={{display:"block",margin:"2px 0 8px"}}>A service already using another number is moved to this one.</small>
                   <div className="adminpagepick">
                     {services.map((x) => <label key={x.slug} className="adminpick">
                       <input type="checkbox" name="pages" value={x.slug} defaultChecked={editingNum ? poolServices(editingNum).includes(x.slug) : false} />
-                      <span><b>{x.name}</b><small>{x.phone ? "now shows " + x.phone : "no number yet"}</small></span>
+                      <span><b>{x.icon} {x.name}</b><small>{x.phone ? "current line " + x.phone : "no line assigned yet"}</small></span>
                     </label>)}
                   </div></div>
                 <label>Description<input name="description" defaultValue={editingNum?.description || ""} placeholder="Roofing line" />

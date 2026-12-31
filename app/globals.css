@@ -701,3 +701,16 @@ a.card.guide{display:block;text-decoration:none;color:inherit;cursor:pointer}
 .adminpills{margin:6px 0 20px}
 @media(max-width:1100px){.adminmain{padding:28px 32px 44px}}
 @media(max-width:900px){.adminmain{padding:20px 18px 36px}.adminpanel{padding:18px}}
+/* Own CallHomeService admin identity + popup overlay fix */
+.adminmain>.adminmodalback{max-width:none;margin:0}
+.adminmodalback{background:rgba(4,38,46,.62);backdrop-filter:blur(3px)}
+.adminmodal{border-top:5px solid #f59e0b;border-radius:20px}
+.adminside{background:linear-gradient(180deg,#07333d,#0b5563 70%,#0e6474)}
+.adminside nav button.on{background:#f59e0b;color:#231a04}
+.adminpanel{border-radius:18px;box-shadow:0 6px 24px rgba(6,46,55,.06)}
+.admintable th{color:#0b5563}
+.adminpills span{border:1px solid #d7e6ea}
+.adminrange button.on{background:#0b5563}
+.adminpick{border-radius:10px}
+.adminpick:hover{background:#f2f8f9}
+.adminpick:has(input:checked){background:#fdf3e0;outline:1px solid #f3d9a4}
