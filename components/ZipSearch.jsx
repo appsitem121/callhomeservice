@@ -29,7 +29,7 @@ export default function ZipSearch({ service, onResult }) {
       {result && (
         <div className={`zipresult ${result.type}`} role="status">
           <p>{result.msg}</p>
-          {result.type === "ok" && service && (
+          {result.type === "ok" && service && service.numberOn !== false && (
             <a className="callbtn" data-service={service.name} href={`tel:+1${service.phone.replace(/\D/g, "")}`}>Call {service.phone}</a>
           )}
           {result.type === "ok" && !service && <p className="hint">Pick a service below to call a local pro.</p>}

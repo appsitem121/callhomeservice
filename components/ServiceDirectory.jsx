@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { services } from "../lib/services";
+import { useLiveServices } from "../lib/useLiveServices";
 
 export default function ServiceDirectory() {
   const [q, setQ] = useState("");
+  const services = useLiveServices().filter((s) => s.visible);
   const list = services.filter((s) =>
     (s.name + " " + s.tagline + " " + s.jobs.join(" ")).toLowerCase().includes(q.toLowerCase())
   );

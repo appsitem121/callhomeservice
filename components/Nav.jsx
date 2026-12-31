@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { services } from "../lib/services";
+import { useLiveServices } from "../lib/useLiveServices";
 import CallNow from "./CallNow";
 
 export default function Nav() {
   const [open, setOpen] = useState(false);
+  const services = useLiveServices().filter((s) => s.visible);
   const [svcOpen, setSvcOpen] = useState(false);
   const [dark, setDark] = useState(false);
   useEffect(() => {

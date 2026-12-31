@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { services } from "../lib/services";
+import { useLiveServices } from "../lib/useLiveServices";
 
 export default function PopularServices() {
   const [open, setOpen] = useState(false);
+  const services = useLiveServices().filter((s) => s.visible && s.numberOn);
   const shown = open ? services : services.slice(0, 4);
   return (
     <div className="popularcard">

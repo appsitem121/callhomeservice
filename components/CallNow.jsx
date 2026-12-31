@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { services } from "../lib/services";
+import { useLiveServices } from "../lib/useLiveServices";
 
 export default function CallNow() {
   const [open, setOpen] = useState(false);
+  const services = useLiveServices().filter((s) => s.visible && s.numberOn);
   const [selected, setSelected] = useState(null);
   function close() { setOpen(false); setSelected(null); }
   return (
