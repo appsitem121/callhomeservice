@@ -409,16 +409,16 @@ export default function Admin() {
               </td></tr>)}
           </tbody></table></div>
           {showNumForm && <div className="adminmodalback" onClick={() => setShowNumForm(false)}>
-            <div className="adminmodal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="adminmodal" style={{width:"min(520px,96vw)"}} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
               <div className="adminmodalhead"><div><b>{editingNum ? "Edit tracking number" : "Add tracking number"}</b>
-                <small>Choose every service page that should show this number.</small></div>
+                <small>Pick the service page this line belongs to.</small></div>
                 <button className="adminmini" onClick={() => setShowNumForm(false)}>✕</button></div>
               <form className="adminform" key={editingNum?.id || "new"} onSubmit={async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
                 const entry = { id: editingNum?.id || Date.now(), phone: fd.get("phone").trim(), status: fd.get("status"),
-                  services: fd.getAll("pages"), description: fd.get("description").trim(), network: fd.get("network").trim(),
-                  campaign: fd.get("campaign").trim(), notes: fd.get("notes").trim(), updated: new Date().toISOString() };
+                  services: [fd.get("service")], description: editingNum?.description || "", network: editingNum?.network || "Direct line",
+                  campaign: editingNum?.campaign || "", updated: new Date().toISOString() };
                 await savePool(editingNum ? pool.map((x) => x.id === entry.id ? entry : x) : [...pool, entry]);
                 if (entry.status === "live") for (const slug of entry.services) {
                   const { error } = await supabase.from("services").update({ phone: entry.phone, number_on: true }).eq("slug", slug);
@@ -427,30 +427,17 @@ export default function Admin() {
                 }
                 setShowNumForm(false); setEditingNum(null);
               }}>
-                <div className="admin2col">
-                  <label>Phone number *<input name="phone" required defaultValue={editingNum?.phone || ""} placeholder="800-555-0100" />
-                    <small className="admingrey">US number, e.g. 800-555-0100</small></label>
-                  <label>Status<select name="status" defaultValue={editingNum?.status || "live"}>
-                    <option value="live">Active (live on the website)</option>
-                    <option value="pending">Pending (saved, not shown yet)</option>
-                    <option value="inactive">Inactive (switched off)</option></select>
-                    <small className="admingrey">Only Active numbers appear on the website.</small></label>
-                </div>
-                <div><b style={{fontSize:14}}>Which service pages use this line?</b>
-                  <small className="admingrey" style={{display:"block",margin:"2px 0 8px"}}>A service already using another number is moved to this one.</small>
-                  <div className="adminpagepick">
-                    {services.map((x) => <label key={x.slug} className="adminpick">
-                      <input type="checkbox" name="pages" value={x.slug} defaultChecked={editingNum ? poolServices(editingNum).includes(x.slug) : false} />
-                      <span><b>{x.icon} {x.name}</b><small>{x.phone ? "current line " + x.phone : "no line assigned yet"}</small></span>
-                    </label>)}
-                  </div></div>
-                <label>Description<input name="description" defaultValue={editingNum?.description || ""} placeholder="Roofing line" />
-                  <small className="admingrey">Shown in the admin only.</small></label>
-                <div className="admin2col">
-                  <label>Network<input name="network" defaultValue={editingNum?.network || ""} placeholder="CallRail / Ringba / direct" /></label>
-                  <label>Campaign<input name="campaign" defaultValue={editingNum?.campaign || ""} placeholder="Roofing nationwide" /></label>
-                </div>
-                <label>Notes<textarea name="notes" rows={2} defaultValue={editingNum?.notes || ""} /></label>
+                <label>Phone number *<input name="phone" required defaultValue={editingNum?.phone || ""} placeholder="888-000-0000" /></label>
+                <label>Assign to service page
+                  <select name="service" defaultValue={editingNum ? poolServices(editingNum)[0] : services[0]?.slug}>
+                    {services.map((x) => <option key={x.slug} value={x.slug}>{x.icon} {x.name} (/{x.slug})</option>)}
+                  </select></label>
+                <label>Status
+                  <select name="status" defaultValue={editingNum?.status || "pending"}>
+                    <option value="live">Live — show on the service page now</option>
+                    <option value="pending">Pending — saved, not shown yet</option>
+                    <option value="inactive">Inactive — switched off</option>
+                  </select></label>
                 <div className="adminmodalfoot">
                   <button type="button" className="adminmini" onClick={() => setShowNumForm(false)}>Cancel</button>
                   <button className="btn amber" type="submit">{editingNum ? "Save changes" : "Add number"}</button>
