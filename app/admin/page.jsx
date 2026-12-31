@@ -34,6 +34,10 @@ export default function Admin() {
   const [pool, setPool] = useState([]);
   const [showNumForm, setShowNumForm] = useState(false);
   const [editingNum, setEditingNum] = useState(null);
+  const [numQ, setNumQ] = useState("");
+  const [numSvc, setNumSvc] = useState("all");
+  const [numStatus, setNumStatus] = useState("all");
+  const poolServices = (n) => n.services || (n.service ? [n.service] : []);
   const savePool = async (next) => {
     setPool(next);
     await supabase.from("site_settings").upsert({ key: "tracking_numbers", value: JSON.stringify(next) });
@@ -304,75 +308,115 @@ export default function Admin() {
               </form>
             </div></div>}
         </>}
-        {tab === "numbers" && <>
-          <div className="adminhead"><div><h1>Tracking Numbers</h1>
-            <p className="adminsub">The call line behind each service page. Add a number, assign it to a service page, and set it live, pending or inactive.</p>
-            <p className="adminpills">
-              <span className="ok">{services.filter((x) => x.phone && x.numberOn).length + pool.filter((n) => n.status === "live").length} LIVE</span>
-              <span className="warn">{pool.filter((n) => n.status === "pending").length + services.filter((x) => !x.phone).length} PENDING</span>
-              <span>{pool.filter((n) => n.status === "inactive").length + services.filter((x) => x.phone && !x.numberOn).length} INACTIVE</span></p></div>
+        {tab === "numbers" && (() => {
+          const rows = [
+            ...services.filter((x) => x.phone).map((x) => ({ id: "svc-" + x.slug, phone: x.phone, desc: x.name + " — primary line",
+              shown: [x.slug], status: x.numberOn ? "live" : "inactive", network: "Direct line", campaign: "Nationwide", updated: "", svc: x })),
+            ...pool.map((n) => ({ ...n, desc: n.description || "", shown: poolServices(n), network: n.network || "Direct line",
+              campaign: n.campaign || "", updated: n.updated || "" })),
+          ].filter((r) =>
+            (numSvc === "all" || r.shown.includes(numSvc)) &&
+            (numStatus === "all" || r.status === numStatus) &&
+            (r.phone + r.desc + r.network + r.shown.join(" ")).toLowerCase().includes(numQ.toLowerCase()));
+          const allRows = services.filter((x) => x.phone).length + pool.length;
+          const count = (st) => services.filter((x) => x.phone && (x.numberOn ? "live" : "inactive") === st).length + pool.filter((n) => n.status === st).length;
+          return <>
+          <div className="adminhead"><div><h1>Tracking numbers</h1>
+            <p className="adminsub">Add a number and choose the service pages that show it. One number can serve several services; each service page shows one number.</p>
+            <p className="adminpills"><span>{allRows} NUMBERS</span><span className="ok">{count("live")} ACTIVE</span>
+              <span className="warn">{count("pending")} PENDING</span><span>{count("inactive")} INACTIVE</span>
+              <span style={{background:"#fdecec",color:"#b3261e"}}>{services.filter((x) => !x.phone || !x.numberOn).length} SERVICES WITHOUT A NUMBER</span></p></div>
             <div className="adminrange"><button className="on" onClick={() => { setEditingNum(null); setShowNumForm(true); }}>+ Add number</button></div></div>
-          <div className="adminpanel"><table className="admintable"><thead>
-            <tr><th>Call number</th><th>Service page</th><th>Status</th><th>Clicks · {range}d</th><th>On / Off</th><th></th></tr></thead><tbody>
-            {services.map((s) => <tr key={s.slug}>
-              <td><input className="adminnum" defaultValue={s.phone} key={s.phone} aria-label={s.name + " number"}
-                onBlur={async (e) => { const phone = e.target.value.trim(); if (!phone || phone === s.phone) return;
-                  const { error } = await supabase.from("services").update({ phone }).eq("slug", s.slug);
-                  if (error) alert(error.message); else setServices((xs) => xs.map((x) => x.slug === s.slug ? { ...x, phone } : x)); }} /></td>
-              <td><b>{s.icon} {s.name}</b><br /><small className="admingrey">/{s.slug}</small></td>
-              <td><span className="admintag" style={!s.phone ? {background:"#f7ecd4",color:"#8a5a00"} : s.numberOn ? {} : {background:"#eef2f3",color:"#5b6b72"}}>
-                {!s.phone ? "PENDING" : s.numberOn ? "LIVE" : "INACTIVE"}</span></td>
-              <td>{clicksFor(s.slug)}</td>
-              <td><input type="checkbox" className="adminswitch" checked={s.numberOn} onChange={() => toggle(s.slug, "numberOn")} /></td>
-              <td></td></tr>)}
-            {pool.map((n) => <tr key={n.id}>
-              <td><b>{n.phone}</b></td>
-              <td>{services.find((x) => x.slug === n.service)?.name || n.service}<br /><small className="admingrey">/{n.service}</small></td>
-              <td><span className="admintag" style={n.status === "live" ? {} : n.status === "pending" ? {background:"#f7ecd4",color:"#8a5a00"} : {background:"#eef2f3",color:"#5b6b72"}}>
-                {n.status.toUpperCase()}</span></td>
-              <td>{clicksFor(n.service)}</td><td></td>
+          <div className="adminpanel">
+            <div className="adminsearchrow">
+              <input className="adminsearch" value={numQ} onChange={(e) => setNumQ(e.target.value)} placeholder="Search number, service or network…" />
+              <span style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+                <select className="adminsearch" style={{width:170}} value={numSvc} onChange={(e) => setNumSvc(e.target.value)}>
+                  <option value="all">All services</option>
+                  {services.map((x) => <option key={x.slug} value={x.slug}>{x.name}</option>)}
+                </select>
+                <select className="adminsearch" style={{width:160}} value={numStatus} onChange={(e) => setNumStatus(e.target.value)}>
+                  <option value="all">All statuses</option><option value="live">Active</option>
+                  <option value="pending">Pending</option><option value="inactive">Inactive</option>
+                </select>
+              </span>
+            </div>
+            <table className="admintable"><thead>
+            <tr><th>Number</th><th>Shown on</th><th>Status</th><th>Network / campaign</th><th>Clicks · {range}d</th><th>Updated</th><th></th></tr></thead><tbody>
+            {rows.map((r) => <tr key={r.id}>
+              <td><b>{r.phone}</b>{r.desc && <><br /><small className="admingrey">{r.desc}</small></>}</td>
+              <td>{r.shown.length ? r.shown.map((slug) => <span key={slug} className="admintag" style={{background:"#eef2f3",color:"#3c4a50",marginRight:5}}>
+                  {(services.find((x) => x.slug === slug)?.name || slug).toUpperCase()}</span>)
+                : <span className="admintag" style={{background:"#f7ecd4",color:"#8a5a00"}}>NOT ASSIGNED</span>}</td>
+              <td><span className="admintag" style={r.status === "live" ? {} : r.status === "pending" ? {background:"#f7ecd4",color:"#8a5a00"} : {background:"#eef2f3",color:"#5b6b72"}}>
+                {r.status === "live" ? "ACTIVE" : r.status.toUpperCase()}</span></td>
+              <td>{r.network}{r.campaign && <><br /><small className="admingrey">{r.campaign}</small></>}</td>
+              <td>{r.shown.reduce((a, slug) => a + clicksFor(slug), 0)}</td>
+              <td className="admingrey">{r.updated ? new Date(r.updated).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}</td>
               <td style={{whiteSpace:"nowrap",textAlign:"right"}}>
-                <button className="adminmini" onClick={() => { setEditingNum(n); setShowNumForm(true); }}>✎ Edit</button>{" "}
-                <button className="adminmini danger" onClick={() => { if (confirm("Delete number " + n.phone + "?")) savePool(pool.filter((x) => x.id !== n.id)); }}>🗑</button>
+                <button className="adminmini" title="On / off" onClick={async () => {
+                  if (r.svc) toggle(r.svc.slug, "numberOn");
+                  else { const next = pool.map((x) => x.id === r.id ? { ...x, status: x.status === "live" ? "inactive" : "live" } : x);
+                    await savePool(next);
+                    if (r.status !== "live") for (const slug of r.shown) {
+                      await supabase.from("services").update({ phone: r.phone, number_on: true }).eq("slug", slug);
+                      setServices((xs) => xs.map((x) => x.slug === slug ? { ...x, phone: r.phone, numberOn: true } : x)); } }
+                }}>⏻</button>{" "}
+                {!r.svc && <><button className="adminmini" title="Edit" onClick={() => { setEditingNum(r); setShowNumForm(true); }}>✎</button>{" "}
+                <button className="adminmini danger" title="Delete" onClick={() => { if (confirm("Delete number " + r.phone + "?")) savePool(pool.filter((x) => x.id !== r.id)); }}>🗑</button></>}
               </td></tr>)}
           </tbody></table></div>
           {showNumForm && <div className="adminmodalback" onClick={() => setShowNumForm(false)}>
-            <div className="adminmodal" style={{width:"min(520px,96vw)"}} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-              <div className="adminmodalhead"><div><b>{editingNum ? "Edit number" : "Add tracking number"}</b>
-                <small>Live numbers appear on the assigned service page right away.</small></div>
+            <div className="adminmodal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+              <div className="adminmodalhead"><div><b>{editingNum ? "Edit tracking number" : "Add tracking number"}</b>
+                <small>Choose every service page that should show this number.</small></div>
                 <button className="adminmini" onClick={() => setShowNumForm(false)}>✕</button></div>
               <form className="adminform" key={editingNum?.id || "new"} onSubmit={async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                const entry = { id: editingNum?.id || Date.now(), phone: fd.get("phone").trim(),
-                  service: fd.get("service"), status: fd.get("status") };
-                const next = editingNum ? pool.map((x) => x.id === entry.id ? entry : x) : [...pool, entry];
-                await savePool(next);
-                if (entry.status === "live") {
-                  const { error } = await supabase.from("services").update({ phone: entry.phone, number_on: true }).eq("slug", entry.service);
+                const entry = { id: editingNum?.id || Date.now(), phone: fd.get("phone").trim(), status: fd.get("status"),
+                  services: fd.getAll("pages"), description: fd.get("description").trim(), network: fd.get("network").trim(),
+                  campaign: fd.get("campaign").trim(), notes: fd.get("notes").trim(), updated: new Date().toISOString() };
+                await savePool(editingNum ? pool.map((x) => x.id === entry.id ? entry : x) : [...pool, entry]);
+                if (entry.status === "live") for (const slug of entry.services) {
+                  const { error } = await supabase.from("services").update({ phone: entry.phone, number_on: true }).eq("slug", slug);
                   if (error) alert(error.message);
-                  else setServices((xs) => xs.map((x) => x.slug === entry.service ? { ...x, phone: entry.phone, numberOn: true } : x));
+                  else setServices((xs) => xs.map((x) => x.slug === slug ? { ...x, phone: entry.phone, numberOn: true } : x));
                 }
                 setShowNumForm(false); setEditingNum(null);
               }}>
-                <label>Phone number *<input name="phone" required defaultValue={editingNum?.phone || ""} placeholder="888-000-0000" /></label>
-                <label>Assign to service page
-                  <select name="service" defaultValue={editingNum?.service || services[0]?.slug}>
-                    {services.map((s) => <option key={s.slug} value={s.slug}>{s.name} (/{s.slug})</option>)}
-                  </select></label>
-                <label>Status
-                  <select name="status" defaultValue={editingNum?.status || "pending"}>
-                    <option value="live">Live — show on the service page now</option>
-                    <option value="pending">Pending — saved, not shown yet</option>
-                    <option value="inactive">Inactive — switched off</option>
-                  </select></label>
+                <div className="admin2col">
+                  <label>Phone number *<input name="phone" required defaultValue={editingNum?.phone || ""} placeholder="800-555-0100" />
+                    <small className="admingrey">US number, e.g. 800-555-0100</small></label>
+                  <label>Status<select name="status" defaultValue={editingNum?.status || "live"}>
+                    <option value="live">Active (live on the website)</option>
+                    <option value="pending">Pending (saved, not shown yet)</option>
+                    <option value="inactive">Inactive (switched off)</option></select>
+                    <small className="admingrey">Only Active numbers appear on the website.</small></label>
+                </div>
+                <div><b style={{fontSize:14}}>Show on these service pages</b>
+                  <small className="admingrey" style={{display:"block",margin:"2px 0 8px"}}>A service already using another number is moved to this one.</small>
+                  <div className="adminpagepick">
+                    {services.map((x) => <label key={x.slug} className="adminpick">
+                      <input type="checkbox" name="pages" value={x.slug} defaultChecked={editingNum ? poolServices(editingNum).includes(x.slug) : false} />
+                      <span><b>{x.name}</b><small>{x.phone ? "now shows " + x.phone : "no number yet"}</small></span>
+                    </label>)}
+                  </div></div>
+                <label>Description<input name="description" defaultValue={editingNum?.description || ""} placeholder="Roofing line" />
+                  <small className="admingrey">Shown in the admin only.</small></label>
+                <div className="admin2col">
+                  <label>Network<input name="network" defaultValue={editingNum?.network || ""} placeholder="CallRail / Ringba / direct" /></label>
+                  <label>Campaign<input name="campaign" defaultValue={editingNum?.campaign || ""} placeholder="Roofing nationwide" /></label>
+                </div>
+                <label>Notes<textarea name="notes" rows={2} defaultValue={editingNum?.notes || ""} /></label>
                 <div className="adminmodalfoot">
                   <button type="button" className="adminmini" onClick={() => setShowNumForm(false)}>Cancel</button>
-                  <button className="btn amber" type="submit">Save number</button>
+                  <button className="btn amber" type="submit">{editingNum ? "Save changes" : "Add number"}</button>
                 </div>
               </form>
             </div></div>}
-        </>}
+          </>;
+        })()}
         {tab === "zips" && <>
           <h1>ZIP Coverage</h1><p className="adminsub">Upload your ZIP code list once — the site checks coverage from it.</p>
           <div className="adminpanel"><div className="adminform">

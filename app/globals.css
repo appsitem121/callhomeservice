@@ -682,3 +682,9 @@ a.card.guide{display:block;text-decoration:none;color:inherit;cursor:pointer}
 .adminsearchpreview b{color:#1a0dab;font-size:17px;font-weight:500}
 .adminsearchpreview span{color:#14743c;font-size:13px}
 .adminsearchpreview p{margin:2px 0 0;color:#3c4a50;font-size:13.5px;line-height:1.45}
+.adminpagepick{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;border:1px solid #eef2f3;border-radius:14px;padding:14px 16px;max-height:230px;overflow-y:auto}
+.adminpick{display:flex;gap:10px;align-items:flex-start;padding:7px 4px;cursor:pointer}
+.adminpick input{margin-top:3px;width:16px;height:16px;accent-color:#0b5563}
+.adminpick b{font-size:13.5px;font-weight:600}
+.adminpick small{display:block;color:#5b6b72;font-size:12px}
+@media(max-width:640px){.adminpagepick{grid-template-columns:1fr}}
