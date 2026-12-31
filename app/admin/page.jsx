@@ -22,6 +22,13 @@ export default function Admin() {
     if (error) setAuthError(error.message); else setLoggedIn(true);
   };
   const [tab, setTab] = useState("dash");
+  const [range, setRange] = useState(7);
+  const [clicks, setClicks] = useState([]);
+  useEffect(() => {
+    if (!loggedIn || !supabase) return;
+    supabase.from("call_clicks").select("service_slug,created_at").order("created_at", { ascending: false }).limit(1000)
+      .then(({ data }) => { if (data) setClicks(data); });
+  }, [loggedIn]);
   const [services, setServices] = useState(seed.map((s) => ({ ...s, visible: true, numberOn: true })));
   const toggle = async (slug, key) => {
     const cur = services.find((s) => s.slug === slug);
@@ -43,28 +50,62 @@ export default function Admin() {
     </section>
   );
 
-  const tabs = [["dash","▦ Dashboard"],["cats","☰ Categories & Numbers"],["zips","◎ ZIP Coverage"],["blog","✎ Blog / Guides"],["pages","▤ Pages & SEO"],["settings","⚙ Settings"]];
+  const groups = [
+    ["Overview", [["dash", "▦ Dashboard"]]],
+    ["Directory", [["cats", "☰ Services & Numbers"], ["zips", "◎ ZIP Coverage"]]],
+    ["Content", [["blog", "✎ Blog / Guides"], ["pages", "▤ Pages & SEO"]]],
+    ["Configuration", [["settings", "⚙ Website Settings"]]],
+  ];
+  const titles = { dash: "Dashboard", cats: "Services & Numbers", zips: "ZIP Coverage", blog: "Blog / Guides", pages: "Pages & SEO", settings: "Website Settings" };
+  const since = Date.now() - range * 864e5;
+  const rangeClicks = clicks.filter((c) => new Date(c.created_at).getTime() >= since);
+  const clicksFor = (slug) => rangeClicks.filter((c) => c.service_slug === slug).length;
+  const maxClicks = Math.max(1, ...services.map((x) => clicksFor(x.slug)));
+  const liveServices = services.filter((x) => x.visible).length;
+  const liveNumbers = services.filter((x) => x.visible && x.numberOn).length;
   return (
     <div className="adminlayout">
       <aside className="adminside">
-        <div className="adminbrand"><img src="/icon-512.png" alt="" /><span>Call<b>Home</b>Service</span></div>
-        <span className="admindemo">ADMIN</span>
-        <nav>{tabs.map(([id, label]) => (
-          <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>
+        <div className="adminbrand"><img src="/icon-512.png" alt="" /><span>Call<b>Home</b>Service<small>ADMIN CONSOLE</small></span></div>
+        <nav>{groups.map(([g, items]) => (
+          <div key={g}><p className="admingroup">{g}</p>
+            {items.map(([id, label]) => (
+              <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>
+            ))}
+          </div>
         ))}</nav>
+        <a className="adminview" href="/" target="_blank" rel="noreferrer">↗ View public site</a>
         <button className="adminlogout" onClick={async () => { await supabase?.auth.signOut(); setLoggedIn(false); }}>Sign out</button>
       </aside>
       <main className="adminmain">
+        <div className="admintop">
+          <div><small>ADMIN</small><b>{titles[tab]}</b></div>
+          <div className="admintopright"><span className="adminlive">● LIVE DATA</span><span className="adminowner"><img src="/icon-512.png" alt="" />CallHomeService<small>Owner</small></span></div>
+        </div>
         {tab === "dash" && <>
-          <h1>Dashboard</h1><p className="adminsub">Welcome back — here is how CallHomeService is doing. (Demo numbers until analytics connect)</p>
+          <div className="adminhead"><div><h1>Dashboard</h1><p className="adminsub">Directory health, call performance and traffic at a glance.</p></div>
+            <div className="adminrange">{[7,14,30,90].map((d) => <button key={d} className={range===d?"on":""} onClick={() => setRange(d)}>{d} days</button>)}</div></div>
           <div className="admincards">
-            {[["Visitors today","1,284"],["Call button clicks","96"],["ZIP checks","412"],["Conversion rate","7.5%"]].map(([a,b]) =>
-              <div key={a} className="admincard"><small>{a}</small><b>{b}</b></div>)}
+            <div className="admincard"><small>VISITORS · {range}D</small><b>—</b><span>Connect analytics to see live visitors</span></div>
+            <div className="admincard"><small>CALL CLICKS · {range}D</small><b>{rangeClicks.length}</b><span>Recorded call-button clicks</span></div>
+            <div className="admincard"><small>SERVICES LIVE</small><b>{liveServices}/{services.length}</b><span>Published service categories</span></div>
+            <div className="admincard"><small>NUMBERS ACTIVE</small><b>{liveNumbers}/{services.length}</b><span>Call lines switched on</span></div>
           </div>
-          <div className="adminpanel"><h3>Top services by call clicks</h3>
-            <table className="admintable"><tbody>
-              {services.slice(0,5).map((s) => <tr key={s.slug}><td>{s.icon} {s.name}</td><td><b>{s.phone}</b></td></tr>)}
-            </tbody></table></div>
+          <div className="admingrid">
+            <div className="adminpanel"><h3>Call tracking numbers</h3><p className="adminsub">Clicks per published line, last {range} days.</p>
+              {services.map((x) => <div key={x.slug} className="adminbar"><span>{x.phone} · {x.name}</span><b>{clicksFor(x.slug)}</b>
+                <i><em style={{width: Math.max(2, clicksFor(x.slug)/maxClicks*100) + "%"}} /></i></div>)}
+            </div>
+            <div className="adminpanel"><h3>Directory health</h3><p className="adminsub">Live mapping from your website data.</p>
+              <div className="adminhealth">
+                <div><small>SERVICES</small><b>{liveServices}/{services.length}</b><span>published</span></div>
+                <div><small>NUMBERS</small><b>{liveNumbers}/{services.length}</b><span>active</span></div>
+                <div><small>HIDDEN</small><b>{services.length-liveServices}</b><span>services switched off</span></div>
+                <div><small>NUMBER OFF</small><b>{services.filter((x)=>!x.numberOn).length}</b><span>lines switched off</span></div>
+              </div>
+              <h3 style={{marginTop:22}}>Recent leads</h3><p className="adminsub">No leads yet — contact-form enquiries will appear here once lead storage is connected.</p>
+            </div>
+          </div>
         </>}
         {tab === "cats" && <>
           <h1>Categories & Numbers</h1><p className="adminsub">Turn a category or number on/off — saved to Supabase in the next step.</p>
