@@ -27,6 +27,9 @@ export default function Admin() {
   const [showImport, setShowImport] = useState(false);
   const [editing, setEditing] = useState(null);
   const [meta, setMeta] = useState({});
+  const [svcQ, setSvcQ] = useState("");
+  const [svcStatus, setSvcStatus] = useState("all");
+  const imgFor = (x) => meta[x.slug]?.image || (x.slug === "appliance" ? "/appliance.webp" : "/services/" + x.slug + ".webp");
   useEffect(() => {
     if (!loggedIn || !supabase) return;
     supabase.from("site_settings").select("key,value").like("key", "service_meta_%").then(({ data }) => {
@@ -155,10 +158,13 @@ export default function Admin() {
           </div>
         </>}
         {tab === "services" && <>
-          <div className="adminhead"><div><h1>Services</h1><p className="adminsub">Add, import, publish or draft the services shown on your website.</p></div>
+          <div className="adminhead"><div><h1>Services</h1>
+            <p className="adminsub">Each service is a page on the website (/<i>slug</i>). Its phone number is assigned on the Tracking Numbers page.</p>
+            <p className="adminpills"><span>{services.length} SERVICES</span><span className="ok">{liveServices} PUBLISHED</span>
+              <span className="warn">{services.filter((x) => !x.phone || !x.numberOn).length} WITHOUT A LIVE NUMBER</span></p></div>
             <div className="adminrange">
-              <button onClick={() => { setShowImport(!showImport); setShowForm(false); }}>Import</button>
-              <button className="on" onClick={() => { setEditing(null); setShowForm(!showForm); setShowImport(false); }}>+ Add service</button>
+              <button onClick={() => { setShowImport(!showImport); setShowForm(false); }}>Import CSV</button>
+              <button className="on" onClick={() => { setEditing(null); setShowForm(true); setShowImport(false); }}>+ New service</button>
             </div></div>
           {showImport && <div className="adminpanel" style={{marginBottom:16}}><div className="adminform">
             <label>Import services — one per line: Name, slug, phone
@@ -173,46 +179,79 @@ export default function Admin() {
               alert(payload.length + " services imported as drafts");
             }}>Import as drafts</button>
           </div></div>}
-          {showForm && <div className="adminpanel" style={{marginBottom:16}}>
-            <form className="adminform" key={editing?.slug || "new"} onSubmit={async (e) => {
-              e.preventDefault();
-              const fd = new FormData(e.target);
-              const name = fd.get("name").trim();
-              const slug = (fd.get("slug").trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
-              const published = fd.get("status") === "published";
-              const row = { slug, name, phone: fd.get("phone").trim(), visible: published, number_on: true, sort_order: editing ? services.findIndex((x) => x.slug === editing.slug) + 1 : services.length + 1 };
-              const { error } = await supabase.from("services").upsert(row, { onConflict: "slug" });
-              if (error) { alert(error.message); return; }
-              const m = { image: fd.get("image").trim(), short: fd.get("short").trim(), seoTitle: fd.get("seoTitle").trim(), seoDesc: fd.get("seoDesc").trim() };
-              await supabase.from("site_settings").upsert({ key: "service_meta_" + slug, value: JSON.stringify(m) });
-              setMeta((x) => ({ ...x, [slug]: m }));
-              setServices((xs) => xs.some((x) => x.slug === slug)
-                ? xs.map((x) => x.slug === slug ? { ...x, name, phone: row.phone, visible: published } : x)
-                : [...xs, { slug, name, phone: row.phone, icon: "⌂", visible: published, numberOn: true }]);
-              setShowForm(false); setEditing(null);
-              alert((published ? "Published: " : "Saved as draft: ") + name);
-            }}>
-              <label>Service name<input name="name" required defaultValue={editing?.name || ""} placeholder="Pest Control" /></label>
-              <label>Slug<input name="slug" defaultValue={editing?.slug || ""} placeholder="pest-control (leave empty to auto-create)" /></label>
-              <label>Call number<input name="phone" defaultValue={editing?.phone || ""} placeholder="888-000-0000" /></label>
-              <label>Service image URL<input name="image" defaultValue={meta[editing?.slug]?.image || ""} placeholder="https://…/pest-control.webp" /></label>
-              <label>Status<select name="status" defaultValue={editing && !editing.visible ? "draft" : "published"}>
-                <option value="published">Published</option><option value="draft">Draft / Unpublished</option></select></label>
-              <label>Short description<textarea name="short" rows={2} defaultValue={meta[editing?.slug]?.short || ""} placeholder="One or two lines about this service…" /></label>
-              <label>SEO title<input name="seoTitle" defaultValue={meta[editing?.slug]?.seoTitle || ""} placeholder="Pest Control Near You | CallHomeService" /></label>
-              <label>SEO description<textarea name="seoDesc" rows={2} defaultValue={meta[editing?.slug]?.seoDesc || ""} placeholder="Google search description…" /></label>
-              <button className="btn amber" type="submit">{editing ? "Save service" : "Add service"}</button>
-            </form></div>}
-          <div className="adminpanel"><table className="admintable"><thead>
-            <tr><th>Service</th><th>Slug</th><th>Status</th><th>Call number</th><th></th></tr></thead><tbody>
-            {services.map((s) => <tr key={s.slug}><td><b>{s.icon} {s.name}</b></td><td>/{s.slug}</td>
-              <td><span className="admintag" style={s.visible ? {} : {background:"#f3e8d2",color:"#8a5a00"}}>{s.visible ? "Published" : "Draft"}</span></td>
-              <td>{s.phone}</td>
-              <td style={{whiteSpace:"nowrap"}}>
-                <button className="adminmini" onClick={() => { setEditing(s); setShowForm(true); setShowImport(false); }}>Edit</button>{" "}
-                <button className="adminmini" onClick={() => toggle(s.slug, "visible")}>{s.visible ? "Unpublish" : "Publish"}</button>
-              </td></tr>)}
-          </tbody></table></div>
+          <div className="adminpanel">
+            <div className="adminsearchrow">
+              <input className="adminsearch" value={svcQ} onChange={(e) => setSvcQ(e.target.value)} placeholder="Search services…" />
+              <select className="adminsearch" style={{width:160}} value={svcStatus} onChange={(e) => setSvcStatus(e.target.value)}>
+                <option value="all">All statuses</option><option value="published">Published</option><option value="draft">Draft</option>
+              </select>
+            </div>
+            <table className="admintable"><thead>
+              <tr><th></th><th>Service</th><th>Number</th><th>Status</th><th></th></tr></thead><tbody>
+              {services.filter((x) => (svcStatus === "all" || (svcStatus === "published") === !!x.visible) &&
+                  (x.name + x.slug).toLowerCase().includes(svcQ.toLowerCase()))
+                .map((s) => <tr key={s.slug}>
+                <td style={{width:76}}><img className="adminthumb" src={imgFor(s)} alt="" onError={(e) => { e.currentTarget.src = "/icon-512.png"; }} /></td>
+                <td><b>{s.name}</b>{meta[s.slug]?.featured ? " ★" : ""}<br /><small className="admingrey">/{s.slug}</small></td>
+                <td>{s.phone && s.numberOn ? s.phone : <span className="admintag" style={{background:"#f3e8d2",color:"#8a5a00"}}>NO NUMBER</span>}</td>
+                <td><span className="admintag" style={s.visible ? {} : {background:"#f3e8d2",color:"#8a5a00"}}>{s.visible ? "PUBLISHED" : "DRAFT"}</span></td>
+                <td style={{whiteSpace:"nowrap",textAlign:"right"}}>
+                  <button className="adminmini" title={s.visible ? "Unpublish" : "Publish"} onClick={() => toggle(s.slug, "visible")}>{s.visible ? "Unpublish" : "Publish"}</button>{" "}
+                  <button className="adminmini" title="Edit" onClick={() => { setEditing(s); setShowForm(true); setShowImport(false); }}>✎ Edit</button>{" "}
+                  <button className="adminmini danger" title="Delete" onClick={async () => {
+                    if (!confirm("Delete " + s.name + "? It will be removed from the website.")) return;
+                    const { error } = await supabase.from("services").delete().eq("slug", s.slug);
+                    if (error) alert(error.message); else setServices((xs) => xs.filter((x) => x.slug !== s.slug));
+                  }}>🗑</button>
+                </td></tr>)}
+            </tbody></table></div>
+          {showForm && <div className="adminmodalback" onClick={() => setShowForm(false)}>
+            <div className="adminmodal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+              <div className="adminmodalhead"><div><b>{editing ? "Edit " + editing.name : "New service"}</b>
+                <small>Changes appear on the website as soon as they are saved.</small></div>
+                <button className="adminmini" onClick={() => setShowForm(false)}>✕</button></div>
+              <form className="adminform" key={editing?.slug || "new"} onSubmit={async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const name = fd.get("name").trim();
+                const slug = (fd.get("slug").trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
+                const published = fd.get("status") === "published";
+                const row = { slug, name, phone: fd.get("phone").trim(), icon: fd.get("icon").trim() || "⌂", visible: published, number_on: true,
+                  sort_order: editing ? services.findIndex((x) => x.slug === editing.slug) + 1 : services.length + 1 };
+                const { error } = await supabase.from("services").upsert(row, { onConflict: "slug" });
+                if (error) { alert(error.message); return; }
+                const m = { image: fd.get("image").trim(), short: fd.get("short").trim(), seoTitle: fd.get("seoTitle").trim(),
+                  seoDesc: fd.get("seoDesc").trim(), featured: fd.get("featured") === "on" };
+                await supabase.from("site_settings").upsert({ key: "service_meta_" + slug, value: JSON.stringify(m) });
+                setMeta((x) => ({ ...x, [slug]: m }));
+                setServices((xs) => xs.some((x) => x.slug === slug)
+                  ? xs.map((x) => x.slug === slug ? { ...x, name, phone: row.phone, icon: row.icon, visible: published } : x)
+                  : [...xs, { slug, name, phone: row.phone, icon: row.icon, visible: published, numberOn: true }]);
+                setShowForm(false); setEditing(null);
+              }}>
+                <div className="admin2col">
+                  <label>Service name *<input name="name" required defaultValue={editing?.name || ""} placeholder="Pest Control" /></label>
+                  <label>Slug *<input name="slug" defaultValue={editing?.slug || ""} placeholder="pest-control" /></label>
+                </div>
+                <label>Service image<input name="image" defaultValue={meta[editing?.slug]?.image || (editing ? imgFor(editing) : "")} placeholder="/services/pest-control.webp" /></label>
+                {editing && <img className="adminpreview" src={imgFor(editing)} alt="" onError={(e) => { e.currentTarget.src = "/icon-512.png"; }} />}
+                <div className="admin2col">
+                  <label>Status<select name="status" defaultValue={editing && !editing.visible ? "draft" : "published"}>
+                    <option value="published">Published</option><option value="draft">Draft / Unpublished</option></select></label>
+                  <label>Icon<input name="icon" defaultValue={editing?.icon || ""} placeholder="e.g. ❄️ ⚡ 🔧" /></label>
+                </div>
+                <label>Call number<input name="phone" defaultValue={editing?.phone || ""} placeholder="888-000-0000" /></label>
+                <label className="admincheck"><span><b>Featured on the homepage</b><small>Featured services appear in the homepage popular services card.</small></span>
+                  <input type="checkbox" name="featured" className="adminswitch" defaultChecked={!!meta[editing?.slug]?.featured} /></label>
+                <label>Short description<textarea name="short" rows={2} defaultValue={meta[editing?.slug]?.short || ""} placeholder="One or two lines about this service…" /></label>
+                <label>SEO title<input name="seoTitle" defaultValue={meta[editing?.slug]?.seoTitle || ""} placeholder="Pest Control Near You | CallHomeService" /></label>
+                <label>SEO description<textarea name="seoDesc" rows={2} defaultValue={meta[editing?.slug]?.seoDesc || ""} placeholder="Google search description…" /></label>
+                <div className="adminmodalfoot">
+                  <button type="button" className="adminmini" onClick={() => setShowForm(false)}>Cancel</button>
+                  <button className="btn amber" type="submit">Save changes</button>
+                </div>
+              </form>
+            </div></div>}
         </>}
         {tab === "numbers" && <>
           <h1>Tracking Numbers</h1><p className="adminsub">The call line behind each service — edit a number or switch a line off.</p>
