@@ -31,6 +31,13 @@ export default function Admin() {
   const [svcStatus, setSvcStatus] = useState("all");
   const [chosenImage, setChosenImage] = useState(null);
   const [seo, setSeo] = useState({ title: "", desc: "", name: "", slug: "", short: "" });
+  const [pool, setPool] = useState([]);
+  const [showNumForm, setShowNumForm] = useState(false);
+  const [editingNum, setEditingNum] = useState(null);
+  const savePool = async (next) => {
+    setPool(next);
+    await supabase.from("site_settings").upsert({ key: "tracking_numbers", value: JSON.stringify(next) });
+  };
   const openServiceForm = (svc) => {
     setEditing(svc); setChosenImage(null);
     setSeo({ title: meta[svc?.slug]?.seoTitle || "", desc: meta[svc?.slug]?.seoDesc || "",
@@ -40,10 +47,12 @@ export default function Admin() {
   const imgFor = (x) => meta[x.slug]?.image || (x.slug === "appliance" ? "/appliance.webp" : "/services/" + x.slug + ".webp");
   useEffect(() => {
     if (!loggedIn || !supabase) return;
-    supabase.from("site_settings").select("key,value").like("key", "service_meta_%").then(({ data }) => {
+    supabase.from("site_settings").select("key,value").or("key.like.service_meta_%,key.eq.tracking_numbers").then(({ data }) => {
       if (!data) return;
       const m = {}; data.forEach((r) => { try { m[r.key.replace("service_meta_","")] = JSON.parse(r.value); } catch {} });
       setMeta(m);
+      const tn = (data || []).find((r) => r.key === "tracking_numbers");
+      if (tn) { try { setPool(JSON.parse(tn.value)); } catch {} }
     });
   }, [loggedIn]);
   const [clicks, setClicks] = useState([]);
@@ -296,17 +305,73 @@ export default function Admin() {
             </div></div>}
         </>}
         {tab === "numbers" && <>
-          <h1>Tracking Numbers</h1><p className="adminsub">The call line behind each service — edit a number or switch a line off.</p>
+          <div className="adminhead"><div><h1>Tracking Numbers</h1>
+            <p className="adminsub">The call line behind each service page. Add a number, assign it to a service page, and set it live, pending or inactive.</p>
+            <p className="adminpills">
+              <span className="ok">{services.filter((x) => x.phone && x.numberOn).length + pool.filter((n) => n.status === "live").length} LIVE</span>
+              <span className="warn">{pool.filter((n) => n.status === "pending").length + services.filter((x) => !x.phone).length} PENDING</span>
+              <span>{pool.filter((n) => n.status === "inactive").length + services.filter((x) => x.phone && !x.numberOn).length} INACTIVE</span></p></div>
+            <div className="adminrange"><button className="on" onClick={() => { setEditingNum(null); setShowNumForm(true); }}>+ Add number</button></div></div>
           <div className="adminpanel"><table className="admintable"><thead>
-            <tr><th>Service</th><th>Call number</th><th>Clicks · {range}d</th><th>Number on</th></tr></thead><tbody>
-            {services.map((s) => <tr key={s.slug}><td><b>{s.icon} {s.name}</b></td>
+            <tr><th>Call number</th><th>Service page</th><th>Status</th><th>Clicks · {range}d</th><th>On / Off</th><th></th></tr></thead><tbody>
+            {services.map((s) => <tr key={s.slug}>
               <td><input className="adminnum" defaultValue={s.phone} key={s.phone} aria-label={s.name + " number"}
                 onBlur={async (e) => { const phone = e.target.value.trim(); if (!phone || phone === s.phone) return;
                   const { error } = await supabase.from("services").update({ phone }).eq("slug", s.slug);
                   if (error) alert(error.message); else setServices((xs) => xs.map((x) => x.slug === s.slug ? { ...x, phone } : x)); }} /></td>
+              <td><b>{s.icon} {s.name}</b><br /><small className="admingrey">/{s.slug}</small></td>
+              <td><span className="admintag" style={!s.phone ? {background:"#f7ecd4",color:"#8a5a00"} : s.numberOn ? {} : {background:"#eef2f3",color:"#5b6b72"}}>
+                {!s.phone ? "PENDING" : s.numberOn ? "LIVE" : "INACTIVE"}</span></td>
               <td>{clicksFor(s.slug)}</td>
-              <td><input type="checkbox" className="adminswitch" checked={s.numberOn} onChange={() => toggle(s.slug, "numberOn")} /></td></tr>)}
+              <td><input type="checkbox" className="adminswitch" checked={s.numberOn} onChange={() => toggle(s.slug, "numberOn")} /></td>
+              <td></td></tr>)}
+            {pool.map((n) => <tr key={n.id}>
+              <td><b>{n.phone}</b></td>
+              <td>{services.find((x) => x.slug === n.service)?.name || n.service}<br /><small className="admingrey">/{n.service}</small></td>
+              <td><span className="admintag" style={n.status === "live" ? {} : n.status === "pending" ? {background:"#f7ecd4",color:"#8a5a00"} : {background:"#eef2f3",color:"#5b6b72"}}>
+                {n.status.toUpperCase()}</span></td>
+              <td>{clicksFor(n.service)}</td><td></td>
+              <td style={{whiteSpace:"nowrap",textAlign:"right"}}>
+                <button className="adminmini" onClick={() => { setEditingNum(n); setShowNumForm(true); }}>✎ Edit</button>{" "}
+                <button className="adminmini danger" onClick={() => { if (confirm("Delete number " + n.phone + "?")) savePool(pool.filter((x) => x.id !== n.id)); }}>🗑</button>
+              </td></tr>)}
           </tbody></table></div>
+          {showNumForm && <div className="adminmodalback" onClick={() => setShowNumForm(false)}>
+            <div className="adminmodal" style={{width:"min(520px,96vw)"}} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+              <div className="adminmodalhead"><div><b>{editingNum ? "Edit number" : "Add tracking number"}</b>
+                <small>Live numbers appear on the assigned service page right away.</small></div>
+                <button className="adminmini" onClick={() => setShowNumForm(false)}>✕</button></div>
+              <form className="adminform" key={editingNum?.id || "new"} onSubmit={async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const entry = { id: editingNum?.id || Date.now(), phone: fd.get("phone").trim(),
+                  service: fd.get("service"), status: fd.get("status") };
+                const next = editingNum ? pool.map((x) => x.id === entry.id ? entry : x) : [...pool, entry];
+                await savePool(next);
+                if (entry.status === "live") {
+                  const { error } = await supabase.from("services").update({ phone: entry.phone, number_on: true }).eq("slug", entry.service);
+                  if (error) alert(error.message);
+                  else setServices((xs) => xs.map((x) => x.slug === entry.service ? { ...x, phone: entry.phone, numberOn: true } : x));
+                }
+                setShowNumForm(false); setEditingNum(null);
+              }}>
+                <label>Phone number *<input name="phone" required defaultValue={editingNum?.phone || ""} placeholder="888-000-0000" /></label>
+                <label>Assign to service page
+                  <select name="service" defaultValue={editingNum?.service || services[0]?.slug}>
+                    {services.map((s) => <option key={s.slug} value={s.slug}>{s.name} (/{s.slug})</option>)}
+                  </select></label>
+                <label>Status
+                  <select name="status" defaultValue={editingNum?.status || "pending"}>
+                    <option value="live">Live — show on the service page now</option>
+                    <option value="pending">Pending — saved, not shown yet</option>
+                    <option value="inactive">Inactive — switched off</option>
+                  </select></label>
+                <div className="adminmodalfoot">
+                  <button type="button" className="adminmini" onClick={() => setShowNumForm(false)}>Cancel</button>
+                  <button className="btn amber" type="submit">Save number</button>
+                </div>
+              </form>
+            </div></div>}
         </>}
         {tab === "zips" && <>
           <h1>ZIP Coverage</h1><p className="adminsub">Upload your ZIP code list once — the site checks coverage from it.</p>
