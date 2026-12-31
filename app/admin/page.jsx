@@ -63,6 +63,14 @@ export default function Admin() {
   const maxClicks = Math.max(1, ...services.map((x) => clicksFor(x.slug)));
   const liveServices = services.filter((x) => x.visible).length;
   const liveNumbers = services.filter((x) => x.visible && x.numberOn).length;
+  const days = Array.from({ length: Math.min(range, 30) }, (_, i) => {
+    const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - (Math.min(range,30)-1-i));
+    return { label: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+             n: clicks.filter((c) => new Date(c.created_at).toDateString() === d.toDateString()).length };
+  });
+  const maxDay = Math.max(1, ...days.map((d) => d.n));
+  const points = days.map((d, i) => (i/(Math.max(1,days.length-1))*620+10) + "," + (160 - d.n/maxDay*130)).join(" ");
+  const clicksSince = (d) => clicks.filter((c) => Date.now() - new Date(c.created_at).getTime() < d*864e5).length;
   return (
     <div className="adminlayout">
       <aside className="adminside">
@@ -92,6 +100,21 @@ export default function Admin() {
             <div className="admincard"><small>NUMBERS ACTIVE</small><b>{liveNumbers}/{services.length}</b><span>Call lines switched on</span></div>
           </div>
           <div className="admingrid">
+            <div className="adminpanel"><h3>Call clicks</h3><p className="adminsub">Daily recorded call-button clicks over the last {Math.min(range,30)} days.</p>
+              <svg viewBox="0 0 640 185" className="adminchart" role="img" aria-label="Call clicks chart">
+                <polyline points={points} fill="none" stroke="#0b5563" strokeWidth="3" strokeLinejoin="round" />
+                {days.map((d,i) => (i % Math.ceil(days.length/7) === 0 || i === days.length-1) &&
+                  <text key={i} x={i/(Math.max(1,days.length-1))*620+10} y="182" textAnchor="middle" fontSize="11" fill="#5b6b72">{d.label}</text>)}
+              </svg>
+              {rangeClicks.length === 0 && <p className="adminsub">No clicks recorded yet — the line fills in as visitors tap call buttons.</p>}
+            </div>
+            <div className="adminpanel"><h3>Traffic snapshot</h3><p className="adminsub">Call clicks today, this week and this month.</p>
+              {[["Today", clicksSince(1)], ["Last 7 days", clicksSince(7)], ["Last 30 days", clicksSince(30)]].map(([label, n]) =>
+                <div key={label} className="adminsnap"><span>{label}</span><b>{n}</b><small>call clicks</small></div>)}
+              <p className="adminsub" style={{marginTop:14}}>Visitor counts appear here once analytics is connected in Website Settings.</p>
+            </div>
+          </div>
+          <div className="admingrid">
             <div className="adminpanel"><h3>Call tracking numbers</h3><p className="adminsub">Clicks per published line, last {range} days.</p>
               {services.map((x) => <div key={x.slug} className="adminbar"><span>{x.phone} · {x.name}</span><b>{clicksFor(x.slug)}</b>
                 <i><em style={{width: Math.max(2, clicksFor(x.slug)/maxClicks*100) + "%"}} /></i></div>)}
@@ -104,6 +127,18 @@ export default function Admin() {
                 <div><small>NUMBER OFF</small><b>{services.filter((x)=>!x.numberOn).length}</b><span>lines switched off</span></div>
               </div>
               <h3 style={{marginTop:22}}>Recent leads</h3><p className="adminsub">No leads yet — contact-form enquiries will appear here once lead storage is connected.</p>
+            </div>
+          </div>
+          <div className="admingrid">
+            <div className="adminpanel"><h3>Service performance</h3><p className="adminsub">Call clicks per service, last {range} days.</p>
+              {[...services].sort((a,b) => clicksFor(b.slug)-clicksFor(a.slug)).map((x) =>
+                <div key={x.slug} className="adminbar"><span>{x.name}</span><b>{clicksFor(x.slug)}</b>
+                  <i><em style={{width: Math.max(2, clicksFor(x.slug)/maxClicks*100) + "%", background:"#f59e0b"}} /></i></div>)}
+            </div>
+            <div className="adminpanel"><h3>Activity</h3><p className="adminsub">Latest admin actions.</p>
+              <div className="adminsnap"><span>Signed in as Owner</span><small>this session</small></div>
+              <div className="adminsnap"><span>{liveServices} of {services.length} services published</span><small>directory</small></div>
+              <div className="adminsnap"><span>{clicks.length} call clicks recorded in total</span><small>tracking</small></div>
             </div>
           </div>
         </>}

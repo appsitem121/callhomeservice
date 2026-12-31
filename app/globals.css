@@ -603,3 +603,8 @@ a.card.guide{display:block;text-decoration:none;color:inherit;cursor:pointer}
 .adminhealth span{color:#5b6b72;font-size:13px}
 @media(max-width:1000px){.admingrid{grid-template-columns:1fr}}
 @media(max-width:900px){.adminside{width:74px}.admingroup,.adminview{display:none}.adminowner{display:none}}
+.adminchart{width:100%;height:auto;display:block}
+.adminsnap{display:flex;align-items:baseline;gap:12px;padding:13px 0;border-bottom:1px solid #eef2f3}
+.adminsnap span{flex:1;font-weight:700}
+.adminsnap b{font-size:22px}
+.adminsnap small{color:#5b6b72}

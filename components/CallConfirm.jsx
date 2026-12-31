@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
+import { supabase } from "../lib/supabase";
+import { services } from "../lib/services";
 
 export default function CallConfirm() {
   const [call, setCall] = useState(null);
@@ -29,7 +31,10 @@ export default function CallConfirm() {
         <div className="connbox">
           <p className="connlabel">SERVICE LINE</p>
           <p className="connnum">{call.number}</p>
-          <a className="conncall" data-confirmed="1" href={call.href}>Call Now — {call.number}</a>
+          <a className="conncall" data-confirmed="1" href={call.href} onClick={() => {
+            const slug = (services.find((x) => x.name === call.service) || {}).slug || null;
+            supabase?.from("call_clicks").insert({ service_slug: slug, page: window.location.pathname }).then(() => {});
+          }}>Call Now — {call.number}</a>
         </div>
         <p className="connnote">🛡️ This button dials its own number directly — your call is never auto-connected or forwarded to another line. Calls are answered by independent participating providers; CallHomeService connects you and does not perform the work.</p>
         <p className="connnote">ⓘ Ask the provider for their license number, insurance and a written scope before authorizing work.</p>
