@@ -688,3 +688,16 @@ a.card.guide{display:block;text-decoration:none;color:inherit;cursor:pointer}
 .adminpick b{font-size:13.5px;font-weight:600}
 .adminpick small{display:block;color:#5b6b72;font-size:12px}
 @media(max-width:640px){.adminpagepick{grid-template-columns:1fr}}
+/* Admin breathing room: generous top/side padding on every admin page */
+.adminmain{padding:34px 48px 52px}
+.adminmain>*{max-width:1400px;margin-left:auto;margin-right:auto}
+.admintop{padding:14px 22px;margin-bottom:30px}
+.adminmain h1{margin:6px 0 6px}
+.adminsub{margin:0 0 26px;line-height:1.55}
+.adminpanel{padding:24px 26px}
+.admincards{gap:18px;margin-bottom:20px}
+.admingrid{gap:18px}
+.adminhead{margin-bottom:6px}
+.adminpills{margin:6px 0 20px}
+@media(max-width:1100px){.adminmain{padding:28px 32px 44px}}
+@media(max-width:900px){.adminmain{padding:20px 18px 36px}.adminpanel{padding:18px}}
